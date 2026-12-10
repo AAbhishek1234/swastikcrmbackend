@@ -1,0 +1,46 @@
+{
+  "name": "bhakti-kunj-crm-api",
+  "version": "1.0.0",
+  "description": "Backend API and Meta Webhook Integration for Bhakti Kunj Lead Management CRM",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "test:webhook": "node scripts/simulateWebhook.js",
+    "verify:meta": "node scripts/verifyMetaToken.js",
+    "check:subs": "node scripts/checkWebhookSubscription.js",
+    "subscribe:app": "node scripts/subscribeAppWebhook.js",
+    "db:seed": "node scripts/seedAdmin.js",
+    "migrate:v2": "node scripts/migrateToV2.js",
+    "preset:eyecare": "node scripts/applyEyeCarePreset.js",
+    "phones:normalise": "node scripts/normalisePhones.js"
+  },
+  "keywords": [
+    "express",
+    "meta-ads",
+    "webhook",
+    "crm",
+    "mongodb"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.8.2",
+    "multer": "^2.5.0",
+    "nodemailer": "^7.0.13",
+    "passport": "^0.7.0",
+    "passport-jwt": "^4.0.1",
+    "winston": "^3.17.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.7"
+  }
+}

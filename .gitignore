@@ -1,0 +1,6 @@
+node_modules/
+# all env files (.env, .env.example, .env.local, .env.production ...): they hold passwords and keys
+.env*
+logs/
+*.log
+uploads/
