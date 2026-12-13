@@ -98,7 +98,7 @@ LeadSchema.pre('save', async function () {
   if (this.isNew && !this.leadCode) this.leadCode = await nextLeadCode(this.createdAt || new Date());
 });
 
-LeadSchema.pre('save', function (next) {
+LeadSchema.pre('save', function () {
   this.updatedAt = new Date();
   if (this.isModified('leadStatus')) {
     const last = this.history[this.history.length - 1];
@@ -110,7 +110,6 @@ LeadSchema.pre('save', function (next) {
       });
     }
   }
-  next();
 });
 
 // Every phone is stored in one format (Indian numbers as 10 digits), whatever the source.

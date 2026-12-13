@@ -20,9 +20,8 @@ const TaskSchema = new mongoose.Schema({
   updatedAt: { type: Date, default: Date.now },
 });
 
-TaskSchema.pre('save', function (next) {
+TaskSchema.pre('save', function () {
   this.updatedAt = new Date();
-  next();
 });
 
 const Task = mongoose.model('Task', TaskSchema);

@@ -86,7 +86,7 @@ export const createTemplate = asyncHandler(async (req, res) => {
 });
 
 export const updateTemplate = asyncHandler(async (req, res) => {
-  const t = await Template.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+  const t = await Template.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after', runValidators: true });
   if (!t) throw new NotFoundError('Template not found');
   return sendSuccess(res, 'Template updated', t);
 });

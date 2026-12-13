@@ -1,12 +1,10 @@
-import dotenv from 'dotenv';
+// Must stay the first import: other modules read process.env (JWT_SECRET, CORS_ORIGINS...) while they load.
+import 'dotenv/config';
 import mongoose from 'mongoose';
 import connectDB from './config/db.js';
 import app from './app.js';
 import logger from './config/logger.js';
 import User from './models/User.js';
-
-// Load environmental variables
-dotenv.config();
 
 // "Today / overdue / upcoming" use the server clock: keep it on Indian time even on UTC hosts.
 process.env.TZ = process.env.TZ || 'Asia/Kolkata';

@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import logger from '../config/logger.js';
 import { categoryForService } from '../config/eyeCare.js';
+import { isLocalDev } from '../middlewares/webhookGuard.js';
 import { normalisePhone, withCountryCode } from '../utils/phone.js';
 
 /**
@@ -14,7 +15,7 @@ class MetaService {
    */
   async fetchLeadData(leadgenId) {
     const accessToken = process.env.META_ACCESS_TOKEN;
-    const isDev = process.env.NODE_ENV === 'development';
+    const isDev = isLocalDev();
 
     logger.info(`metaService: Fetching lead details for leadgen_id: ${leadgenId}`);
 

@@ -7,7 +7,7 @@ const CounterSchema = new mongoose.Schema({
 });
 
 CounterSchema.statics.next = async function (key) {
-  const doc = await this.findOneAndUpdate({ _id: key }, { $inc: { seq: 1 } }, { new: true, upsert: true });
+  const doc = await this.findOneAndUpdate({ _id: key }, { $inc: { seq: 1 } }, { returnDocument: 'after', upsert: true });
   return doc.seq;
 };
 

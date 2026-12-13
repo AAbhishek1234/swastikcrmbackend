@@ -27,7 +27,7 @@ const leadFields = {
   dealValue: z.coerce.number().min(0).optional(),
   lostReason: z.string().optional(),
   nextFollowUpAt: optDate,
-  customFields: z.record(z.any()).optional(),
+  customFields: z.record(z.string(), z.any()).optional(),
   // Patient / eye-care details
   age: optAge,
   gender: optStr,
@@ -161,7 +161,7 @@ export const taskCompleteSchema = z.object({
 
 export const userCreateSchema = z.object({
   body: z.object({
-    username: z.string().trim().min(3).regex(/^[a-zA-Z0-9._-]+$/, 'Only letters, numbers, dot, dash, underscore'),
+    username: z.string().trim().min(3, 'Username must be at least 3 characters').regex(/^[a-zA-Z0-9._-]+$/, 'Only letters, numbers, dot, dash, underscore'),
     name: z.string().optional(),
     email: z.string().email(),
     phone: z.string().optional(),

@@ -4,7 +4,9 @@ import Lead from '../models/Lead.js';
 import { applyAutoAssign } from '../services/assignmentService.js';
 import { logActivity } from '../services/activityService.js';
 import { categoryForService } from '../config/eyeCare.js';
+import Activity from '../models/Activity.js';
 import { normalisePhone } from '../utils/phone.js';
+import { isPlausiblePhone, HONEYPOT_FIELD } from '../middlewares/webhookGuard.js';
 import { sendSuccess } from '../utils/responseFormatter.js';
 import { ForbiddenError, BadRequestError } from '../utils/errorHandler.js';
 
@@ -133,18 +135,24 @@ export const receiveWebsiteLead = async (req, res, next) => {
       source, campaign, message, ...rest
     } = req.body || {};
     const cleanPhone = normalisePhone(phone);
-    if (!cleanPhone || cleanPhone.length < 7) throw new BadRequestError('A valid phone number is required');
+    if (!isPlausiblePhone(cleanPhone)) throw new BadRequestError('A valid phone number is required');
 
     const existing = await Lead.findOne({ phone: cleanPhone });
     if (existing) {
+      // Double click or a script repeating one number: count it once per 10 minutes.
+      const recent = new Date(Date.now() - 10 * 60 * 1000);
+      const justCame = existing.createdAt > recent
+        || await Activity.exists({ lead: existing._id, type: 'enquiry', createdAt: { $gte: recent } });
+      if (justCame) return sendSuccess(res, 'Enquiry recorded', { leadId: existing._id, duplicate: true });
       existing.enquiryCount = (existing.enquiryCount || 1) + 1;
       await existing.save();
-      await logActivity({ lead: existing, type: 'enquiry', message: `Repeat enquiry via ${source || 'Website'}${message ? `: ${message}` : ''}` });
+      await logActivity({ lead: existing, type: 'enquiry', message: `Repeat enquiry via ${String(source || 'Website').slice(0, 60)}${message ? `: ${String(message).slice(0, 2000)}` : ''}` });
       return sendSuccess(res, 'Enquiry recorded', { leadId: existing._id, duplicate: true });
     }
 
     const customFields = {};
-    for (const [k, v] of Object.entries(rest)) {
+    for (const [k, v] of Object.entries(rest).slice(0, 20)) {
+      if (k === HONEYPOT_FIELD || !/^[\w \-?]{1,60}$/.test(k)) continue; // odd names cannot be stored
       if (v !== null && v !== undefined && typeof v !== 'object') customFields[k] = String(v).slice(0, 1000);
     }
     if (message) customFields.message = String(message).slice(0, 2000);
@@ -159,10 +167,10 @@ export const receiveWebsiteLead = async (req, res, next) => {
     const lead = new Lead({
       name: String(name || 'Website Visitor').slice(0, 200),
       phone: cleanPhone,
-      email: email || '',
+      email: String(email || '').slice(0, 200),
       city: String(city || location || '').slice(0, 120),
-      source: source || 'Website',
-      campaignName: campaign || '',
+      source: String(source || 'Website').slice(0, 60),
+      campaignName: String(campaign || '').slice(0, 200),
       age: Number.isFinite(ageNum) && ageNum > 0 && ageNum <= 120 ? ageNum : null,
       gender: gender ? String(gender).slice(0, 20) : '',
       service: chosenService,

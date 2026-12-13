@@ -40,6 +40,8 @@ app.use((req, res, next) => {
 });
 
 // 3. Body parsers with raw body capturing for webhook signature validation
+// The public website form only sends a few short fields, so it gets a much smaller limit.
+app.use('/webhook/website', express.json({ limit: '20kb' }));
 app.use(express.json({
   limit: '10mb',
   verify: (req, res, buf) => {

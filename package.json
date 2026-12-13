@@ -30,15 +30,16 @@
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
-    "express": "^4.21.1",
+    "express": "^4.22.3",
+    "express-rate-limit": "^8.7.6",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.8.2",
+    "mongoose": "^9.13.4",
     "multer": "^2.5.0",
-    "nodemailer": "^7.0.13",
+    "nodemailer": "^10.6.7",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "winston": "^3.17.0",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "nodemon": "^3.1.7"

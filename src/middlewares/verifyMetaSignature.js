@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import logger from '../config/logger.js';
 import { ForbiddenError } from '../utils/errorHandler.js';
+import { isLocalDev } from './webhookGuard.js';
 
 /**
  * Express middleware to verify Facebook X-Hub-Signature-256 headers.
@@ -12,12 +13,17 @@ const verifyMetaSignature = (req, res, next) => {
     const appSecret = process.env.META_APP_SECRET;
 
     if (!appSecret) {
-      logger.warn('META_APP_SECRET is not configured. Webhook signature validation skipped!');
+      // Without the secret anyone could post fake leads, so only a developer's computer may skip the check.
+      if (!isLocalDev()) {
+        logger.error('META_APP_SECRET is not configured: Meta webhook request rejected.');
+        throw new ForbiddenError('Meta webhook is not configured');
+      }
+      logger.warn('META_APP_SECRET is not configured. Webhook signature validation skipped (local development).');
       return next();
     }
 
     // Skip signature verification ONLY in local dev if signature header is missing and config allows
-    if (process.env.NODE_ENV === 'development' && !signatureHeader) {
+    if (isLocalDev() && !signatureHeader) {
       logger.warn('Skipping webhook signature verification in DEVELOPMENT mode because header is missing.');
       return next();
     }
@@ -48,13 +54,12 @@ const verifyMetaSignature = (req, res, next) => {
       .digest('hex');
 
     // Secure timing-safe comparison to prevent timing attacks
-    const isMatched = crypto.timingSafeEqual(
-      Buffer.from(expectedSignature, 'hex'),
-      Buffer.from(calculatedSignature, 'hex')
-    );
+    const received = Buffer.from(expectedSignature, 'hex');
+    const calculated = Buffer.from(calculatedSignature, 'hex');
+    const isMatched = received.length === calculated.length && crypto.timingSafeEqual(received, calculated);
 
     if (!isMatched) {
-      logger.error(`Webhook signature mismatch. Expected: ${expectedSignature}, Calculated: ${calculatedSignature}`);
+      logger.error('Webhook signature mismatch.');
       throw new ForbiddenError('Meta signature verification failed: Signature mismatch');
     }
 

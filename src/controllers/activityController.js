@@ -260,13 +260,14 @@ export const deleteActivity = asyncHandler(async (req, res) => {
 export const exotelCallback = async (req, res) => {
   try {
     const expected = process.env.TELEPHONY_WEBHOOK_TOKEN;
-    if (expected && req.query.token !== expected) return res.status(403).json({ success: false });
+    if (!expected || req.query.token !== expected) return res.status(403).json({ success: false });
 
     const b = req.body || {};
-    const callSid = b.CallSid || b.CallSID;
+    const callSid = String(b.CallSid || b.CallSID || '');
     const filter = req.query.activity && mongoose.isValidObjectId(req.query.activity)
       ? { _id: req.query.activity } : { providerId: callSid };
-    const activity = await Activity.findOne(filter);
+    // Without any call ID the filter would match an unrelated call.
+    const activity = filter._id || callSid ? await Activity.findOne(filter) : null;
     if (activity) {
       const duration = parseInt(b.ConversationDuration || b.DialCallDuration || b.Duration || '0', 10) || 0;
       const statusMap = { completed: 'Connected', 'no-answer': 'No Answer', busy: 'Busy', failed: 'Failed', canceled: 'No Answer' };

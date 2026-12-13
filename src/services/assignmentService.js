@@ -18,7 +18,7 @@ export const pickNextAssignee = async () => {
     const updated = await Settings.findOneAndUpdate(
       { singleton: 'global' },
       { $inc: { 'autoAssign.lastIndex': 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     const idx = Math.abs(updated.autoAssign.lastIndex) % users.length;
     return users[idx];
