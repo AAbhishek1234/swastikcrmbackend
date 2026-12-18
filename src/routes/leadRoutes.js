@@ -1,6 +1,6 @@
 import express from 'express';
 import validate from '../middlewares/validate.js';
-import { protect, requireRole, agentFollowUpOnly } from '../middlewares/auth.js';
+import { protect, requireRole } from '../middlewares/auth.js';
 import { uploadLeadFiles } from '../middlewares/upload.js';
 import * as L from '../controllers/leadController.js';
 import * as A from '../controllers/activityController.js';
@@ -25,7 +25,8 @@ router.post('/import/csv', requireRole('admin'), validate(S.importSchema), L.imp
 
 router.get('/:id', validate(idOnly), L.getLeadById);
 // Agents: next follow-up only; all other lead details are admin-only
-router.patch('/:id', validate(S.updateLeadSchema), agentFollowUpOnly, L.updateLead);
+// Agents may edit their leads' details; deleting a lead (or a note, or a file) stays admin-only
+router.patch('/:id', validate(S.updateLeadSchema), L.updateLead);
 router.delete('/:id', requireRole('admin'), validate(idOnly), L.deleteLead);
 router.patch('/:id/status', validate(S.statusSchema), L.updateLeadStatus);
 router.patch('/:id/assign', requireRole('admin'), validate(S.assignSchema), L.assignLead);
@@ -33,7 +34,7 @@ router.get('/:id/timeline', validate(idOnly), L.getLeadTimeline);
 
 router.post('/:id/notes', validate(S.noteSchema), L.addLeadNote);
 // Agents can add notes; only admins edit or delete them
-router.patch('/:id/notes/:noteId', requireRole('admin'), validate(S.noteEditSchema), L.updateLeadNote);
+router.patch('/:id/notes/:noteId', validate(S.noteEditSchema), L.updateLeadNote); // agents: own notes only
 router.delete('/:id/notes/:noteId', requireRole('admin'), validate(S.noteDeleteSchema), L.deleteLeadNote);
 
 // Communication

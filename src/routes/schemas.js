@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { TASK_TYPES } from '../models/Task.js';
+import { normalisePhone } from '../utils/phone.js';
 
 export const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, { message: 'Invalid Mongo ID format' });
 export const idParams = z.object({ id: objectId });
@@ -8,12 +9,14 @@ const optDate = dateLike.nullable().optional().transform((v) => (v ? new Date(v)
 // '' or null clears the value; numbers may arrive as strings from forms.
 const optAge = z.preprocess((v) => (v === '' ? null : v), z.coerce.number().int().min(0).max(120).nullable().optional());
 const optStr = z.string().trim().optional();
+// An Indian mobile number: 10 digits after "+91" / "0" / spaces are removed.
+const tenDigitPhone = z.string().trim().refine((v) => /^\d{10}$/.test(normalisePhone(v)), 'Phone number must be 10 digits');
 
 const leadFields = {
   name: z.string().trim().min(1, 'Name is required'),
   phone: z.string().trim().min(7, 'Phone number is required'),
   alternatePhone: z.string().optional(),
-  email: z.string().email().optional().or(z.literal('')),
+  email: z.string().trim().email('Enter a valid email').optional().or(z.literal('')),
   company: z.string().optional(),
   city: z.string().optional(),
   state: z.string().optional(),
@@ -45,7 +48,13 @@ const leadFields = {
 };
 
 export const createLeadSchema = z.object({
-  body: z.object({ ...leadFields, assignedUser: objectId.nullable().optional() }).passthrough(),
+  body: z.object({
+    ...leadFields,
+    // New leads from the "Add lead" form only (Meta / website / CSV leads come in through other routes; edits are not checked)
+    phone: tenDigitPhone,
+    hospitalName: z.string().trim().min(1, 'Hospital name is required'),
+    assignedUser: objectId.nullable().optional(),
+  }).passthrough(),
 });
 
 export const updateLeadSchema = z.object({
@@ -55,7 +64,7 @@ export const updateLeadSchema = z.object({
 
 export const statusSchema = z.object({
   params: idParams,
-  body: z.object({ status: z.string().min(1), comment: z.string().optional(), lostReason: z.string().optional(), paymentMode: z.string().trim().optional(), changedBy: z.string().optional() }),
+  body: z.object({ status: z.string().min(1), comment: z.string().optional(), lostReason: z.string().optional(), paymentMode: z.string().trim().optional(), surgeryAt: optDate, changedBy: z.string().optional() }),
 });
 
 export const noteSchema = z.object({ params: idParams, body: z.object({ message: z.string().min(1, 'Message content is required'), author: z.string().optional(), fileIds: z.array(objectId).max(10).optional() }) });
@@ -87,6 +96,7 @@ export const callLogSchema = z.object({
     nextFollowUpAt: optDate,
     newStatus: z.string().optional(),
     paymentMode: z.string().trim().optional(),
+    surgeryAt: optDate,
     activityId: objectId.optional(),
     fileIds: z.array(objectId).max(10).optional(),
     completeTask: z.boolean().optional(),

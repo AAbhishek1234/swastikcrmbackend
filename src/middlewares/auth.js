@@ -15,13 +15,3 @@ export const requireRole = (...roles) => (req, res, next) => {
 
 export const isManagerOrAdmin = (user) => user && user.role === 'admin';
 
-// Sales executives (agents) may not edit a lead's details: from PATCH /leads/:id they may only
-// move or clear the next follow-up. Everything else on a lead is for admins.
-export const agentFollowUpOnly = (req, res, next) => {
-  if (req.user?.role === 'admin') return next();
-  const fields = Object.keys(req.body || {}).filter((k) => req.body[k] !== undefined);
-  if (fields.some((k) => k !== 'nextFollowUpAt')) {
-    return next(new ForbiddenError('Only an admin can edit lead details'));
-  }
-  next();
-};

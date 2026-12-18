@@ -9,7 +9,7 @@ import { categoryForService } from '../config/eyeCare.js';
 import metaService from '../services/metaService.js';
 import { applyAutoAssign } from '../services/assignmentService.js';
 import { logActivity } from '../services/activityService.js';
-import { leadScope, findAccessibleLead, actorName, assertCanChangeStage, wonStageNames, applyPaymentMode, isGatedClose, stagesBeforeInterested } from '../services/leadAccess.js';
+import { leadScope, findAccessibleLead, actorName, assertCanChangeStage, wonStageNames, applyPaymentMode, applySurgeryDate, isGatedClose, stagesBeforeInterested } from '../services/leadAccess.js';
 import { dropAgentHidden } from '../middlewares/agentRedact.js';
 import { notifyUser } from '../services/liveNotify.js';
 import { normalisePhone } from '../utils/phone.js';
@@ -122,6 +122,9 @@ const SORTS = {
   appointment: { appointmentAt: 1 },
   surgery: { surgeryAt: 1 },
 };
+
+// Date sorts: earliest first, leads without the date last (see getLeads)
+const DATE_SORTS = { followup: 'nextFollowUpAt', appointment: 'appointmentAt', surgery: 'surgeryAt' };
 
 const resolveAssignee = async (userId) => {
   if (!userId) return null;
@@ -243,7 +246,7 @@ export const createLead = asyncHandler(async (req, res) => {
     // Repeat enquiry: count it and log it on the original lead instead of creating a duplicate.
     existing.enquiryCount = (existing.enquiryCount || 1) + 1;
     await existing.save();
-    await logActivity({ lead: existing, user: req.user, type: 'enquiry', message: `Repeat enquiry via ${body.source || 'Walk-in'}` });
+    await logActivity({ lead: existing, user: req.user, type: 'enquiry', message: `Repeat enquiry via ${body.source || 'Meta Ads'}` });
     // Do not reveal another executive's lead to a sales executive
     const mine = isManagerOrAdmin(req.user) || String(existing.assignedUser) === String(req.user._id);
     throw new BadRequestError(mine
@@ -260,7 +263,7 @@ export const createLead = asyncHandler(async (req, res) => {
     city: body.city || '',
     state: body.state || '',
     address: body.address || '',
-    source: body.source || 'Walk-in',
+    source: body.source || 'Meta Ads',
     campaignName: body.campaignName || '',
     adName: body.adName || '',
     formName: body.formName || '',
@@ -312,11 +315,31 @@ export const getLeads = asyncHandler(async (req, res) => {
   const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 20));
   const filter = buildLeadFilter(req.query, req.user);
   const sort = (req.query.sort === 'value' && !isManagerOrAdmin(req.user) ? null : SORTS[req.query.sort]) || SORTS.newest;
+  const skip = (page - 1) * limit;
 
-  const [totalLeads, leads] = await Promise.all([
-    Lead.countDocuments(filter),
-    Lead.find(filter).select('-history -notes').sort(sort).skip((page - 1) * limit).limit(limit).lean(),
-  ]);
+  let totalLeads;
+  let leads;
+  const dateField = DATE_SORTS[req.query.sort];
+  if (dateField) {
+    // Earliest date first, and leads without that date at the end. (MongoDB would put empty dates first.)
+    const withDate = { $and: [filter, { [dateField]: { $ne: null } }] };
+    const withoutDate = { $and: [filter, { [dateField]: null }] };
+    const [total, dated] = await Promise.all([Lead.countDocuments(filter), Lead.countDocuments(withDate)]);
+    totalLeads = total;
+    const first = skip < dated
+      ? await Lead.find(withDate).select('-history -notes').sort({ [dateField]: 1, _id: 1 }).skip(skip).limit(limit).lean()
+      : [];
+    const rest = limit - first.length;
+    const second = rest > 0
+      ? await Lead.find(withoutDate).select('-history -notes').sort({ createdAt: -1 }).skip(Math.max(0, skip - dated)).limit(rest).lean()
+      : [];
+    leads = [...first, ...second];
+  } else {
+    [totalLeads, leads] = await Promise.all([
+      Lead.countDocuments(filter),
+      Lead.find(filter).select('-history -notes').sort(sort).skip(skip).limit(limit).lean(),
+    ]);
+  }
 
   return sendSuccess(res, 'Leads retrieved successfully', {
     leads,
@@ -411,13 +434,14 @@ export const deleteLead = asyncHandler(async (req, res) => {
 });
 
 export const updateLeadStatus = asyncHandler(async (req, res) => {
-  const { status, comment, lostReason, paymentMode } = req.body;
+  const { status, comment, lostReason, paymentMode, surgeryAt } = req.body;
   const lead = await findAccessibleLead(req.user, req.params.id);
   const previous = lead.leadStatus;
   await assertCanChangeStage(req.user, previous, status);
   const stage = await applyStageSideEffects(lead, status, req.user);
 
-  const paymentNote = await applyPaymentMode(lead, previous, status, paymentMode);
+  const paymentNote = await applyPaymentMode(lead, previous, status, paymentMode)
+    + applySurgeryDate(lead, previous, status, surgeryAt);
 
   if (stage.category === 'lost' && lostReason) lead.lostReason = lostReason;
   lead.history.push({
@@ -452,6 +476,8 @@ export const updateLeadNote = asyncHandler(async (req, res) => {
   const lead = await findAccessibleLead(req.user, req.params.id);
   const note = lead.notes.id(req.params.noteId);
   if (!note) throw new NotFoundError(`Note with ID ${req.params.noteId} not found`);
+  // Agents may edit only the notes they wrote themselves
+  if (!isManagerOrAdmin(req.user) && note.author !== actorName(req.user)) throw new ForbiddenError('You can edit only your own notes');
   note.message = req.body.message;
   note.updatedAt = new Date();
   await lead.save();

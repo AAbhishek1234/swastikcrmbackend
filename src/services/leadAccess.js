@@ -66,3 +66,23 @@ export const applyPaymentMode = async (lead, fromStatus, toStatus, paymentMode) 
   }
   return '';
 };
+
+// Moving a lead into "OPD Schedule" asks for the date of surgery; required if the lead has none yet.
+// Sets lead.surgeryAt and returns a short note for the history (" · Surgery: 22 Dec 2026"), or ''.
+export const SURGERY_DATE_STAGE = 'OPD Schedule';
+export const applySurgeryDate = (lead, fromStatus, toStatus, surgeryAt) => {
+  if (toStatus !== SURGERY_DATE_STAGE || fromStatus === toStatus) return '';
+  if (surgeryAt) {
+    const d = new Date(surgeryAt);
+    if (Number.isNaN(d.getTime())) throw new BadRequestError('Invalid date of surgery');
+    const changed = !lead.surgeryAt || new Date(lead.surgeryAt).getTime() !== d.getTime();
+    lead.surgeryAt = d;
+    return changed ? ` · Surgery: ${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}` : '';
+  }
+  if (!lead.surgeryAt) {
+    const err = new BadRequestError(`Choose the date of surgery to move this lead to "${SURGERY_DATE_STAGE}"`);
+    err.details = { code: 'SURGERY_DATE_REQUIRED' };
+    throw err;
+  }
+  return '';
+};
