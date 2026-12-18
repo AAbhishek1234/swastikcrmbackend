@@ -14,6 +14,7 @@
     "db:seed": "node scripts/seedAdmin.js",
     "migrate:v2": "node scripts/migrateToV2.js",
     "preset:eyecare": "node scripts/applyEyeCarePreset.js",
+    "migrate:journey": "node scripts/migrateJourneyStages.js",
     "phones:normalise": "node scripts/normalisePhones.js"
   },
   "keywords": [

@@ -144,7 +144,7 @@ export const getTeamPerformance = asyncHandler(async (req, res) => {
   const openStages = settings.stages.filter((x) => x.category === 'open').map((x) => x.name);
 
   const users = await User.find({ isActive: true }).select('name username role dailyCallTarget');
-  const [assigned, open, won, calls, callsToday, overdue] = await Promise.all([
+  const [assigned, open, won, calls, callsToday, overdue, dnp, followUp] = await Promise.all([
     Lead.aggregate([{ $match: { createdAt: { $gte: from, $lte: to } } }, { $group: { _id: '$assignedUser', n: { $sum: 1 } } }]),
     Lead.aggregate([{ $match: { leadStatus: { $in: openStages } } }, { $group: { _id: '$assignedUser', n: { $sum: 1 } } }]),
     Lead.aggregate([
@@ -157,10 +157,13 @@ export const getTeamPerformance = asyncHandler(async (req, res) => {
     ]),
     Activity.aggregate([{ $match: { type: 'call', occurredAt: { $gte: s, $lte: e } } }, { $group: { _id: '$user', n: { $sum: 1 } } }]),
     Task.aggregate([{ $match: { status: 'Pending', dueAt: { $lt: new Date() } } }, { $group: { _id: '$assignedUser', n: { $sum: 1 } } }]),
+    // Leads sitting in these stages right now (not limited to the chosen date range)
+    Lead.aggregate([{ $match: { leadStatus: 'DNP' } }, { $group: { _id: '$assignedUser', n: { $sum: 1 } } }]),
+    Lead.aggregate([{ $match: { leadStatus: 'Follow Up' } }, { $group: { _id: '$assignedUser', n: { $sum: 1 } } }]),
   ]);
 
   const m = (arr) => Object.fromEntries(arr.map((x) => [String(x._id), x]));
-  const [A, O, W, C, CT, OD] = [m(assigned), m(open), m(won), m(calls), m(callsToday), m(overdue)];
+  const [A, O, W, C, CT, OD, DNP, FU] = [m(assigned), m(open), m(won), m(calls), m(callsToday), m(overdue), m(dnp), m(followUp)];
 
   const rows = users.map((u) => {
     const id = String(u._id);
@@ -172,6 +175,7 @@ export const getTeamPerformance = asyncHandler(async (req, res) => {
       conversionRate: leads ? Math.round((wonN / leads) * 1000) / 10 : 0,
       calls: C[id]?.n || 0, connectedCalls: C[id]?.connected || 0, talkTime: C[id]?.duration || 0,
       callsToday: CT[id]?.n || 0, overdueTasks: OD[id]?.n || 0,
+      dnpLeads: DNP[id]?.n || 0, followUpLeads: FU[id]?.n || 0,
     };
   }).sort((a, b) => b.won - a.won || b.calls - a.calls);
 

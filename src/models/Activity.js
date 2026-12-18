@@ -19,6 +19,8 @@ const ActivitySchema = new mongoose.Schema({
   subject: { type: String, default: '' },
   message: { type: String, default: '' },
   recordingUrl: { type: String, default: '' },
+  // Lead files (e.g. a call recording) uploaded together with this call or remark
+  files: { type: [{ fileId: { type: mongoose.Schema.Types.ObjectId, ref: 'LeadFile' }, name: String, mimeType: String, _id: false }], default: [] },
   provider: { type: String, default: 'manual' }, // manual | exotel | mobile_sync | whatsapp_api | smtp
   providerId: { type: String, default: '', index: true },
   phone: { type: String, default: '' },

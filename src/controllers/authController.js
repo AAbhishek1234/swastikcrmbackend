@@ -3,6 +3,7 @@ import User from '../models/User.js';
 import logger from '../config/logger.js';
 import { sendSuccess } from '../utils/responseFormatter.js';
 import { BadRequestError, ValidationError, UnauthorizedError } from '../utils/errorHandler.js';
+import { isAllowedNetwork, officeNetworkError, clientIp } from '../services/officeNetwork.js';
 
 // Helper to sign JWT token
 const signToken = (id) => {
@@ -37,6 +38,10 @@ export const login = async (req, res, next) => {
 
     if (user.isActive === false) {
       throw new UnauthorizedError('Your account has been deactivated. Contact your administrator.');
+    }
+    if (!(await isAllowedNetwork(user, req))) {
+      logger.warn(`authController: "${username}" tried to sign in from outside the office network (${clientIp(req)})`);
+      throw officeNetworkError();
     }
     user.lastLoginAt = new Date();
     await user.save();

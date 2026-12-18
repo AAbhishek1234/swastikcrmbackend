@@ -3,13 +3,13 @@ import Lead from '../models/Lead.js';
 import User from '../models/User.js';
 import Activity from '../models/Activity.js';
 import Task from '../models/Task.js';
-import LeadFile from '../models/LeadFile.js';
+import { removeLeadFiles, filesForActivity } from '../services/fileStore.js';
 import Settings from '../models/Settings.js';
 import { categoryForService } from '../config/eyeCare.js';
 import metaService from '../services/metaService.js';
 import { applyAutoAssign } from '../services/assignmentService.js';
 import { logActivity } from '../services/activityService.js';
-import { leadScope, findAccessibleLead, actorName, assertCanChangeStage, wonStageNames } from '../services/leadAccess.js';
+import { leadScope, findAccessibleLead, actorName, assertCanChangeStage, wonStageNames, applyPaymentMode, isGatedClose, stagesBeforeInterested } from '../services/leadAccess.js';
 import { dropAgentHidden } from '../middlewares/agentRedact.js';
 import { notifyUser } from '../services/liveNotify.js';
 import { normalisePhone } from '../utils/phone.js';
@@ -205,7 +205,7 @@ function mapCSVRowToLead(row) {
     email: pick(row, 'email', 'email address', 'email_address'),
     city: pick(row, 'city', 'location'),
     address: pick(row, 'address'),
-    source: pick(row, 'source', 'lead source') || (pick(row, 'campaign_name', 'form_name') ? 'Facebook Ad' : 'Other'),
+    source: pick(row, 'source', 'lead source') || (pick(row, 'campaign_name', 'form_name') ? 'Meta Ads' : 'Walk-in'),
     age: Number.isFinite(ageRaw) && ageRaw > 0 && ageRaw <= 120 ? ageRaw : null,
     gender: pick(row, 'gender'),
     service,
@@ -243,12 +243,12 @@ export const createLead = asyncHandler(async (req, res) => {
     // Repeat enquiry: count it and log it on the original lead instead of creating a duplicate.
     existing.enquiryCount = (existing.enquiryCount || 1) + 1;
     await existing.save();
-    await logActivity({ lead: existing, user: req.user, type: 'enquiry', message: `Repeat enquiry via ${body.source || 'Manual'}` });
+    await logActivity({ lead: existing, user: req.user, type: 'enquiry', message: `Repeat enquiry via ${body.source || 'Walk-in'}` });
     // Do not reveal another executive's lead to a sales executive
     const mine = isManagerOrAdmin(req.user) || String(existing.assignedUser) === String(req.user._id);
     throw new BadRequestError(mine
       ? `A lead with phone number ${phone} already exists (${existing.name}). Logged as a repeat enquiry.`
-      : `This phone number is already in the CRM. Please ask your manager to assign it to you.`);
+      : `This phone number is already in the CRM. Please ask your admin to assign it to you.`);
   }
 
   const lead = new Lead({
@@ -260,7 +260,7 @@ export const createLead = asyncHandler(async (req, res) => {
     city: body.city || '',
     state: body.state || '',
     address: body.address || '',
-    source: body.source || 'Manual',
+    source: body.source || 'Walk-in',
     campaignName: body.campaignName || '',
     adName: body.adName || '',
     formName: body.formName || '',
@@ -404,31 +404,33 @@ export const deleteLead = asyncHandler(async (req, res) => {
   await Promise.all([
     Activity.deleteMany({ lead: lead._id }),
     Task.deleteMany({ lead: lead._id }),
-    LeadFile.deleteMany({ lead: lead._id }),
+    removeLeadFiles([lead._id]),
     lead.deleteOne(),
   ]);
   return sendSuccess(res, 'Lead deleted');
 });
 
 export const updateLeadStatus = asyncHandler(async (req, res) => {
-  const { status, comment, lostReason } = req.body;
+  const { status, comment, lostReason, paymentMode } = req.body;
   const lead = await findAccessibleLead(req.user, req.params.id);
   const previous = lead.leadStatus;
   await assertCanChangeStage(req.user, previous, status);
   const stage = await applyStageSideEffects(lead, status, req.user);
 
+  const paymentNote = await applyPaymentMode(lead, previous, status, paymentMode);
+
   if (stage.category === 'lost' && lostReason) lead.lostReason = lostReason;
   lead.history.push({
     status,
     changedBy: actorName(req.user),
-    comment: comment || `Status updated manually to ${status}`,
+    comment: (comment || `Status updated manually to ${status}`) + paymentNote,
   });
   lead.leadStatus = status;
   await lead.save();
 
   await logActivity({
     lead, user: req.user, type: 'status_change',
-    message: `${previous} → ${status}${comment ? ` — ${comment}` : ''}`,
+    message: `${previous} → ${status}${comment ? ` — ${comment}` : ''}${paymentNote}`,
     meta: { from: previous, to: status },
   });
 
@@ -441,7 +443,8 @@ export const addLeadNote = asyncHandler(async (req, res) => {
   const lead = await findAccessibleLead(req.user, req.params.id);
   lead.notes.push({ message: req.body.message, author: actorName(req.user), createdAt: new Date() });
   await lead.save();
-  await logActivity({ lead, user: req.user, type: 'note', message: req.body.message });
+  const files = await filesForActivity(lead._id, req.body.fileIds);
+  await logActivity({ lead, user: req.user, type: 'note', message: req.body.message, files });
   return sendSuccess(res, 'Note added to lead history successfully', lead);
 });
 
@@ -559,11 +562,13 @@ export const bulkAction = asyncHandler(async (req, res) => {
       const settings = await Settings.get();
       const stage = settings.stages.find((s) => s.name === value);
       if (!stage) throw new BadRequestError('Unknown stage');
-      if (!isManagerOrAdmin(req.user)) {
-        if (stage.category === 'won') throw new ForbiddenError(`Only a manager can mark leads as "${value}"`);
-        filter.leadStatus = { $nin: await wonStageNames() }; // agents cannot move won leads
-      }
+      if (!isManagerOrAdmin(req.user) && stage.category === 'won') throw new ForbiddenError(`Only an admin can mark leads as "${value}"`);
+      filter.leadStatus = { $nin: await wonStageNames() }; // won leads are locked for everyone: skipped
       const set = { leadStatus: value, updatedAt: new Date() };
+      // Closed Won / Closed Lost only for leads that reached "Interested"; earlier ones are skipped
+      if (isGatedClose(stage)) {
+        filter.leadStatus = { $nin: [...(filter.leadStatus?.$nin || []), ...stagesBeforeInterested(settings.stages)] };
+      }
       if (stage.category === 'won') set.wonAt = new Date();
       if (stage.category !== 'open') set.nextFollowUpAt = null;
       const r = await Lead.updateMany(filter, {
@@ -595,7 +600,7 @@ export const bulkAction = asyncHandler(async (req, res) => {
       await Promise.all([
         Activity.deleteMany({ lead: { $in: leadIds } }),
         Task.deleteMany({ lead: { $in: leadIds } }),
-        LeadFile.deleteMany({ lead: { $in: leadIds } }),
+        removeLeadFiles(leadIds),
       ]);
       const r = await Lead.deleteMany({ _id: { $in: leadIds } });
       modified = r.deletedCount;
@@ -663,7 +668,7 @@ export const getPipeline = asyncHandler(async (req, res) => {
     const [count, value, leads] = await Promise.all([
       Lead.countDocuments(f),
       Lead.aggregate([{ $match: f }, { $group: { _id: null, total: { $sum: '$dealValue' } } }]),
-      Lead.find(f).select('leadCode name phone city source priority dealValue assignedTo nextFollowUpAt tags createdAt leadStatus age diseaseCategory diseaseName appointmentAt surgeryAt hospitalName')
+      Lead.find(f).select('leadCode name phone city source priority dealValue paymentMode assignedTo nextFollowUpAt tags createdAt leadStatus age diseaseCategory diseaseName appointmentAt surgeryAt hospitalName')
         .sort({ updatedAt: -1 }).limit(perStage).lean(),
     ]);
     // Stage money totals are for managers and admins only

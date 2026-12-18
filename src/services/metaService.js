@@ -120,7 +120,7 @@ class MetaService {
       phone,
       email,
       city,
-      source: 'Facebook Ad',
+      source: 'Meta Ads',
       service,
       diseaseCategory: categoryForService(service),
       age: Number.isFinite(ageNum) && ageNum > 0 && ageNum <= 120 ? ageNum : null,

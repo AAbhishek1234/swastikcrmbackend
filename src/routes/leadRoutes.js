@@ -1,6 +1,6 @@
 import express from 'express';
 import validate from '../middlewares/validate.js';
-import { protect, requireRole } from '../middlewares/auth.js';
+import { protect, requireRole, agentFollowUpOnly } from '../middlewares/auth.js';
 import { uploadLeadFiles } from '../middlewares/upload.js';
 import * as L from '../controllers/leadController.js';
 import * as A from '../controllers/activityController.js';
@@ -18,21 +18,23 @@ const idOnly = z.object({ params: S.idParams });
 router.get('/', L.getLeads);
 router.post('/', validate(S.createLeadSchema), L.createLead);
 // Bulk data in or out is for managers and admins only (sales executives work lead by lead)
-router.get('/export', requireRole('admin', 'manager'), L.exportLeads);
+router.get('/export', requireRole('admin'), L.exportLeads);
 router.get('/pipeline', L.getPipeline);
-router.post('/bulk', validate(S.bulkSchema), L.bulkAction);
-router.post('/import/csv', requireRole('admin', 'manager'), validate(S.importSchema), L.importLeadsFromCSV);
+router.post('/bulk', requireRole('admin'), validate(S.bulkSchema), L.bulkAction);
+router.post('/import/csv', requireRole('admin'), validate(S.importSchema), L.importLeadsFromCSV);
 
 router.get('/:id', validate(idOnly), L.getLeadById);
-router.patch('/:id', validate(S.updateLeadSchema), L.updateLead);
-router.delete('/:id', requireRole('admin', 'manager'), validate(idOnly), L.deleteLead);
+// Agents: next follow-up only; all other lead details are admin-only
+router.patch('/:id', validate(S.updateLeadSchema), agentFollowUpOnly, L.updateLead);
+router.delete('/:id', requireRole('admin'), validate(idOnly), L.deleteLead);
 router.patch('/:id/status', validate(S.statusSchema), L.updateLeadStatus);
-router.patch('/:id/assign', requireRole('admin', 'manager'), validate(S.assignSchema), L.assignLead);
+router.patch('/:id/assign', requireRole('admin'), validate(S.assignSchema), L.assignLead);
 router.get('/:id/timeline', validate(idOnly), L.getLeadTimeline);
 
 router.post('/:id/notes', validate(S.noteSchema), L.addLeadNote);
-router.patch('/:id/notes/:noteId', validate(S.noteEditSchema), L.updateLeadNote);
-router.delete('/:id/notes/:noteId', validate(S.noteDeleteSchema), L.deleteLeadNote);
+// Agents can add notes; only admins edit or delete them
+router.patch('/:id/notes/:noteId', requireRole('admin'), validate(S.noteEditSchema), L.updateLeadNote);
+router.delete('/:id/notes/:noteId', requireRole('admin'), validate(S.noteDeleteSchema), L.deleteLeadNote);
 
 // Communication
 router.post('/:id/call', validate(idOnly), A.initiateCall);
@@ -45,6 +47,6 @@ router.post('/:id/activities', validate(S.genericActivitySchema), A.logGenericAc
 router.get('/:id/files', validate(idOnly), F.listFiles);
 router.post('/:id/files', uploadLeadFiles, F.uploadFiles);
 router.get('/:id/files/:fileId', validate(fileParams), F.downloadFile);
-router.delete('/:id/files/:fileId', validate(fileParams), F.deleteFile);
+router.delete('/:id/files/:fileId', requireRole('admin'), validate(fileParams), F.deleteFile);
 
 export default router;

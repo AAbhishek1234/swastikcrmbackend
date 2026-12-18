@@ -1,7 +1,8 @@
 import { isManagerOrAdmin } from './auth.js';
 
 // Money / payment details that sales agents must never receive.
-export const AGENT_HIDDEN_FIELDS = ['dealValue', 'paymentMode', 'insuranceProvider'];
+// Payment mode is not hidden: agents pick it when a lead first leaves "New".
+export const AGENT_HIDDEN_FIELDS = ['dealValue', 'insuranceProvider'];
 
 const strip = (value, seen = new WeakSet()) => {
   if (!value || typeof value !== 'object') return value;

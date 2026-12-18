@@ -107,32 +107,45 @@ export const DEFAULT_APPOINTMENT_TYPES = [
   'Free Consultation', 'OPD Consultation', 'Tele-consultation', 'Second Opinion', 'Surgery Counselling', 'Post-op Follow-up',
 ];
 
-export const DEFAULT_PAYMENT_MODES = [
-  'N/A', 'Cash / Self-pay', 'Insurance - Cashless', 'Insurance - Reimbursement', 'No-cost EMI', 'CGHS / ECHS / Govt. Scheme', 'Corporate',
-];
+// Asked when a lead first leaves "New" (see updateLeadStatus).
+export const DEFAULT_PAYMENT_MODES = ['Insurance', 'EMI', 'Cash'];
 
 export const GENDERS = ['Male', 'Female', 'Other'];
 
-// Patient journey: enquiry → consultation → surgery, as on the website.
+// Patient journey: enquiry → OPD (consultation) → IPD (surgery / admission) → closed.
 export const DEFAULT_STAGES = [
   { name: 'New', color: '#3B82F6', category: 'open' },
   { name: 'DNP', color: '#F59E0B', category: 'open' }, // did not pick up
   { name: 'Follow Up', color: '#EC4899', category: 'open' },
   { name: 'Interested', color: '#8B5CF6', category: 'open' },
-  { name: 'Appointment Booked', color: '#06B6D4', category: 'open' },
-  { name: 'Consultation Done', color: '#0EA5E9', category: 'open' },
-  { name: 'Surgery Scheduled', color: '#14B8A6', category: 'open' },
-  { name: 'Closed Won', color: '#10B981', category: 'won' }, // treatment / surgery done
-  { name: 'Not Interested', color: '#F43F5E', category: 'lost' },
+  { name: 'OPD Schedule', color: '#06B6D4', category: 'open' },
+  { name: 'OPD Done', color: '#0EA5E9', category: 'open' },
+  { name: 'IPD Schedule', color: '#14B8A6', category: 'open' },
+  { name: 'IPD Done', color: '#22C55E', category: 'open' },
+  { name: 'Closed Won', color: '#10B981', category: 'won' },
+  { name: 'Closed Lost', color: '#F43F5E', category: 'lost' },
   { name: "Didn't Enquire", color: '#A1A1AA', category: 'lost' },
   { name: 'Invalid Number', color: '#EF4444', category: 'lost' },
-  { name: 'Lost', color: '#71717A', category: 'lost' },
 ];
 
-export const DEFAULT_SOURCES = [
-  'Facebook Ad', 'Instagram Ad', 'Google Ads', 'Website', 'WhatsApp', 'Call', 'Walk-in', 'Referral',
-  'Eye Camp', 'Practo', 'JustDial', 'Manual', 'Other',
-];
+// Stages of the earlier eye-care journey → the current one (scripts/migrateJourneyStages.js).
+export const OLD_STAGE_MAP = {
+  'Appointment Booked': 'OPD Schedule',
+  'Consultation Done': 'OPD Done',
+  'Surgery Scheduled': 'IPD Schedule',
+  'Not Interested': 'Closed Lost',
+  Lost: 'Closed Lost',
+};
+
+// Earlier payment modes → Insurance / EMI / Cash. "N/A" is cleared so it is asked again; other values are left as they are.
+export const OLD_PAYMENT_MAP = {
+  'Cash / Self-pay': 'Cash',
+  'Insurance - Cashless': 'Insurance',
+  'Insurance - Reimbursement': 'Insurance',
+  'No-cost EMI': 'EMI',
+};
+
+export const DEFAULT_SOURCES = ['Meta Ads', 'Website', 'Walk-in', 'Referral'];
 
 export const DEFAULT_TAGS = ['Insurance', 'EMI', 'Senior Citizen', 'Urgent', 'Both Eyes', 'Second Opinion'];
 

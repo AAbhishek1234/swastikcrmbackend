@@ -4,6 +4,7 @@ import Template from '../models/Template.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { sendSuccess } from '../utils/responseFormatter.js';
 import { BadRequestError, NotFoundError } from '../utils/errorHandler.js';
+import { clientIp, isValidIpRule, ipMatches, clearOfficeNetworkCache } from '../services/officeNetwork.js';
 import { getTelephonyStatus } from '../services/telephonyService.js';
 import { emailEnabled, whatsappApiEnabled } from '../services/messagingService.js';
 import { CALL_OUTCOMES } from '../models/Activity.js';
@@ -12,8 +13,10 @@ import { PRIORITIES } from '../models/Lead.js';
 
 export const getSettings = asyncHandler(async (req, res) => {
   const settings = await Settings.get();
+  const data = settings.toObject();
+  if (req.user.role !== 'admin') delete data.officeNetwork; // the office IP list is for admins only
   return sendSuccess(res, 'Settings retrieved', {
-    ...settings.toObject(),
+    ...data,
     meta: {
       callOutcomes: CALL_OUTCOMES,
       taskTypes: TASK_TYPES,
@@ -71,6 +74,32 @@ export const updateSettings = asyncHandler(async (req, res) => {
   settings.updatedAt = new Date();
   await settings.save();
   return sendSuccess(res, 'Settings saved', settings);
+});
+
+// ── Office network lock ──
+// GET /api/settings/my-ip — the IP the server sees for this browser (use it while on the office WiFi)
+export const getMyIp = asyncHandler(async (req, res) => sendSuccess(res, 'Your IP', { ip: clientIp(req) }));
+
+// PUT /api/settings/office-network — { enabled, ips: [{ ip, label }] }
+export const updateOfficeNetwork = asyncHandler(async (req, res) => {
+  const { enabled, ips } = req.body;
+  const seen = new Set();
+  const list = [];
+  for (const x of ips) {
+    const ip = String(x.ip).trim().toLowerCase();
+    if (!isValidIpRule(ip)) throw new BadRequestError(`"${x.ip}" is not a valid IP address`);
+    if (seen.has(ip)) continue;
+    seen.add(ip);
+    list.push({ ip, label: String(x.label || '').trim().slice(0, 60) });
+  }
+  if (enabled && !list.length) throw new BadRequestError('Add at least one office IP before switching the lock on');
+  const settings = await Settings.get();
+  settings.officeNetwork = { enabled: Boolean(enabled), ips: list };
+  settings.updatedAt = new Date();
+  await settings.save();
+  clearOfficeNetworkCache();
+  const me = clientIp(req);
+  return sendSuccess(res, 'Office network saved', { enabled: Boolean(enabled), ips: list, yourIp: me, yourIpAllowed: list.some((r) => ipMatches(me, r.ip)) });
 });
 
 // ── Message templates ──

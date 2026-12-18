@@ -51,6 +51,11 @@ const SettingsSchema = new mongoose.Schema({
     userIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     lastIndex: { type: Number, default: -1 },
   },
+  // Sales executives may use the CRM only from these IPs (office WiFi) while enabled. Admins are never blocked.
+  officeNetwork: {
+    enabled: { type: Boolean, default: false },
+    ips: { type: [{ ip: { type: String, trim: true }, label: { type: String, trim: true, default: '' }, _id: false }], default: [] },
+  },
   updatedAt: { type: Date, default: Date.now },
 });
 

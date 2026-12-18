@@ -31,7 +31,7 @@ const LeadSchema = new mongoose.Schema({
   state: { type: String, trim: true, default: '' },
   address: { type: String, trim: true, default: '' },
   // Sources and stages are configured in Settings, so they are free strings here.
-  source: { type: String, default: 'Facebook Ad', trim: true },
+  source: { type: String, default: 'Meta Ads', trim: true },
   campaignName: { type: String, trim: true },
   adName: { type: String, trim: true },
   formName: { type: String, trim: true },

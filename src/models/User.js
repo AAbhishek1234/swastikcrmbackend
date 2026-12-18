@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 
-export const USER_ROLES = ['admin', 'manager', 'agent'];
+export const USER_ROLES = ['admin', 'agent'];
 
 const UserSchema = new mongoose.Schema({
   username: { type: String, required: [true, 'Username is required'], unique: true, trim: true, lowercase: true },

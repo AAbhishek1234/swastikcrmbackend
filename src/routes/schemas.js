@@ -55,10 +55,10 @@ export const updateLeadSchema = z.object({
 
 export const statusSchema = z.object({
   params: idParams,
-  body: z.object({ status: z.string().min(1), comment: z.string().optional(), lostReason: z.string().optional(), changedBy: z.string().optional() }),
+  body: z.object({ status: z.string().min(1), comment: z.string().optional(), lostReason: z.string().optional(), paymentMode: z.string().trim().optional(), changedBy: z.string().optional() }),
 });
 
-export const noteSchema = z.object({ params: idParams, body: z.object({ message: z.string().min(1, 'Message content is required'), author: z.string().optional() }) });
+export const noteSchema = z.object({ params: idParams, body: z.object({ message: z.string().min(1, 'Message content is required'), author: z.string().optional(), fileIds: z.array(objectId).max(10).optional() }) });
 export const noteEditSchema = z.object({ params: z.object({ id: objectId, noteId: objectId }), body: z.object({ message: z.string().min(1) }) });
 export const noteDeleteSchema = z.object({ params: z.object({ id: objectId, noteId: objectId }) });
 
@@ -86,7 +86,9 @@ export const callLogSchema = z.object({
     notes: z.string().optional(),
     nextFollowUpAt: optDate,
     newStatus: z.string().optional(),
+    paymentMode: z.string().trim().optional(),
     activityId: objectId.optional(),
+    fileIds: z.array(objectId).max(10).optional(),
     completeTask: z.boolean().optional(),
   }),
 });
@@ -166,7 +168,7 @@ export const userCreateSchema = z.object({
     email: z.string().email(),
     phone: z.string().optional(),
     password: z.string().min(6, 'Password must be at least 6 characters'),
-    role: z.enum(['admin', 'manager', 'agent']).default('agent'),
+    role: z.enum(['admin', 'agent']).default('agent'),
     dailyCallTarget: z.coerce.number().min(0).optional(),
   }),
 });
@@ -178,7 +180,7 @@ export const userUpdateSchema = z.object({
     email: z.string().email().optional(),
     phone: z.string().optional(),
     password: z.string().min(6).optional().or(z.literal('')),
-    role: z.enum(['admin', 'manager', 'agent']).optional(),
+    role: z.enum(['admin', 'agent']).optional(),
     isActive: z.boolean().optional(),
     dailyCallTarget: z.coerce.number().min(0).optional(),
   }),
@@ -191,6 +193,13 @@ export const profileSchema = z.object({
     phone: z.string().optional(),
     currentPassword: z.string().optional(),
     newPassword: z.string().min(6).optional(),
+  }),
+});
+
+export const officeNetworkSchema = z.object({
+  body: z.object({
+    enabled: z.boolean(),
+    ips: z.array(z.object({ ip: z.string().trim().min(1, 'IP is required').max(64), label: z.string().max(60).optional() })).max(50),
   }),
 });
 

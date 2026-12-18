@@ -25,30 +25,32 @@ taskRouter.get('/', T.listTasks);
 taskRouter.post('/', validate(S.taskCreateSchema), T.createTask);
 taskRouter.patch('/:id', validate(S.taskUpdateSchema), T.updateTask);
 taskRouter.post('/:id/complete', validate(S.taskCompleteSchema), T.completeTask);
-taskRouter.delete('/:id', validate(idOnly), T.deleteTask);
+taskRouter.delete('/:id', requireRole('admin'), validate(idOnly), T.deleteTask);
 
 // ── Team ──
 export const userRouter = express.Router();
 userRouter.use(protect);
 userRouter.get('/', U.listUsers);
 userRouter.patch('/me', validate(S.profileSchema), U.updateProfile);
-userRouter.post('/', requireRole('admin', 'manager'), validate(S.userCreateSchema), U.createUser);
-userRouter.patch('/:id', requireRole('admin', 'manager'), validate(S.userUpdateSchema), U.updateUser);
+userRouter.post('/', requireRole('admin'), validate(S.userCreateSchema), U.createUser);
+userRouter.patch('/:id', requireRole('admin'), validate(S.userUpdateSchema), U.updateUser);
 
 // ── Settings & templates ──
 export const settingsRouter = express.Router();
 settingsRouter.use(protect);
 settingsRouter.get('/', ST.getSettings);
 settingsRouter.put('/', requireRole('admin'), validate(S.settingsSchema), ST.updateSettings);
+settingsRouter.get('/my-ip', requireRole('admin'), ST.getMyIp);
+settingsRouter.put('/office-network', requireRole('admin'), validate(S.officeNetworkSchema), ST.updateOfficeNetwork);
 settingsRouter.get('/templates', ST.listTemplates);
-settingsRouter.post('/templates', requireRole('admin', 'manager'), validate(S.templateSchema), ST.createTemplate);
-settingsRouter.put('/templates/:id', requireRole('admin', 'manager'), validate(S.templateSchema.extend({ params: S.idParams })), ST.updateTemplate);
-settingsRouter.delete('/templates/:id', requireRole('admin', 'manager'), validate(idOnly), ST.deleteTemplate);
+settingsRouter.post('/templates', requireRole('admin'), validate(S.templateSchema), ST.createTemplate);
+settingsRouter.put('/templates/:id', requireRole('admin'), validate(S.templateSchema.extend({ params: S.idParams })), ST.updateTemplate);
+settingsRouter.delete('/templates/:id', requireRole('admin'), validate(idOnly), ST.deleteTemplate);
 
 // ── Reports ──
 export const reportRouter = express.Router();
 reportRouter.use(protect);
 reportRouter.get('/overview', R.getOverview);
-reportRouter.get('/team', requireRole('admin', 'manager'), R.getTeamPerformance);
+reportRouter.get('/team', requireRole('admin'), R.getTeamPerformance);
 reportRouter.get('/notifications', R.getNotifications);
 reportRouter.get('/notifications/stream', R.streamNotifications);

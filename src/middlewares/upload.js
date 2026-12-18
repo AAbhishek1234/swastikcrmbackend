@@ -1,21 +1,16 @@
 import fs from 'fs';
 import path from 'path';
-import crypto from 'crypto';
 import multer from 'multer';
 import { BadRequestError } from '../utils/errorHandler.js';
 
+// Older uploads were written here; new files go into MongoDB (see services/fileStore.js)
 export const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const BLOCKED_EXT = new Set(['.exe', '.bat', '.cmd', '.sh', '.msi', '.com', '.scr', '.js', '.html', '.htm']);
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, UPLOAD_DIR),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase().slice(0, 10);
-    cb(null, `${Date.now()}-${crypto.randomBytes(8).toString('hex')}${ext}`);
-  },
-});
+// Kept in memory only until the controller writes it to the database
+const storage = multer.memoryStorage();
 
 const maxMb = parseInt(process.env.MAX_UPLOAD_MB || '15', 10);
 

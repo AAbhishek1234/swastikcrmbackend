@@ -1,8 +1,8 @@
 import express from 'express';
-import passport from 'passport';
 import { z } from 'zod';
 import validate from '../middlewares/validate.js';
 import { login, logout, getMe } from '../controllers/authController.js';
+import { protect } from '../middlewares/auth.js';
 
 const router = express.Router();
 
@@ -18,6 +18,6 @@ router.post('/login', validate(loginSchema), login);
 router.post('/logout', logout);
 
 // Profile session retrieval (Protected by Passport JWT)
-router.get('/me', passport.authenticate('jwt', { session: false }), getMe);
+router.get('/me', protect, getMe);
 
 export default router;

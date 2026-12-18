@@ -7,11 +7,12 @@ import logger from '../config/logger.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { sendSuccess } from '../utils/responseFormatter.js';
 import { BadRequestError, ForbiddenError } from '../utils/errorHandler.js';
-import { findAccessibleLead, leadScope, actorName, assertCanChangeStage, wonStageNames } from '../services/leadAccess.js';
+import { findAccessibleLead, leadScope, actorName, assertCanChangeStage, wonStageNames, applyPaymentMode } from '../services/leadAccess.js';
 import { logActivity, renderTemplate } from '../services/activityService.js';
 import { clickToCall, getTelephonyStatus } from '../services/telephonyService.js';
 import { sendEmail, emailEnabled, sendWhatsAppText, whatsappApiEnabled, waLink } from '../services/messagingService.js';
 import { isManagerOrAdmin } from '../middlewares/auth.js';
+import { filesForActivity } from '../services/fileStore.js';
 
 /** Optionally schedules the next follow-up from a call/message log. */
 const scheduleFollowUp = async (lead, user, nextFollowUpAt, note) => {
@@ -70,8 +71,12 @@ export const initiateCall = asyncHandler(async (req, res) => {
 // POST /api/leads/:id/calls — log a call outcome (manual dialer or after a cloud call)
 export const logCall = asyncHandler(async (req, res) => {
   const lead = await findAccessibleLead(req.user, req.params.id);
-  const { outcome, duration, direction, notes, nextFollowUpAt, newStatus, activityId } = req.body;
-  if (newStatus && newStatus !== lead.leadStatus) await assertCanChangeStage(req.user, lead.leadStatus, newStatus);
+  const { outcome, duration, direction, notes, nextFollowUpAt, newStatus, activityId, fileIds } = req.body;
+  const files = await filesForActivity(lead._id, fileIds);
+  const moving = newStatus && newStatus !== lead.leadStatus;
+  if (moving) await assertCanChangeStage(req.user, lead.leadStatus, newStatus);
+  // Checked before the call is logged, so a missing payment mode saves nothing
+  const paymentNote = moving ? await applyPaymentMode(lead, lead.leadStatus, newStatus, req.body.paymentMode) : '';
 
   let activity;
   if (activityId) {
@@ -80,22 +85,23 @@ export const logCall = asyncHandler(async (req, res) => {
       activity.outcome = outcome || activity.outcome;
       if (duration !== undefined) activity.duration = duration;
       if (notes) activity.message = notes;
+      if (files.length) activity.files.push(...files);
       await activity.save();
     }
   }
   if (!activity) {
     activity = await logActivity({
       lead, user: req.user, type: 'call', direction: direction || 'outbound', outcome: outcome || 'Connected',
-      duration: Number(duration) || 0, message: notes || '', phone: lead.phone,
+      duration: Number(duration) || 0, message: notes || '', phone: lead.phone, files,
     });
   }
 
   if (newStatus && newStatus !== lead.leadStatus) {
-    lead.history.push({ status: newStatus, changedBy: actorName(req.user), comment: `After call: ${outcome}` });
+    lead.history.push({ status: newStatus, changedBy: actorName(req.user), comment: `After call: ${outcome}${paymentNote}` });
     lead.leadStatus = newStatus;
     await lead.save();
   }
-  if (outcome === 'Wrong Number' && !newStatus && (isManagerOrAdmin(req.user) || !(await wonStageNames()).includes(lead.leadStatus))) {
+  if (outcome === 'Wrong Number' && !newStatus && !(await wonStageNames()).includes(lead.leadStatus)) { // won leads stay won
     lead.leadStatus = 'Invalid Number';
     await lead.save();
   }

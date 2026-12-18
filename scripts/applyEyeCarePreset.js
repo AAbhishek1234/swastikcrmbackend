@@ -26,15 +26,15 @@ const STAGE_MAP = {
   Contacted: 'Follow Up',
   'Follow-up': 'Follow Up',
   Qualified: 'Interested',
-  'Visit Scheduled': 'Appointment Booked',
-  'Site Visit Scheduled': 'Appointment Booked',
-  'Site Visit Done': 'Consultation Done',
-  'Visit Done': 'Consultation Done',
-  Negotiation: 'Surgery Scheduled',
+  'Visit Scheduled': 'OPD Schedule',
+  'Site Visit Scheduled': 'OPD Schedule',
+  'Site Visit Done': 'OPD Done',
+  'Visit Done': 'OPD Done',
+  Negotiation: 'IPD Schedule',
   Converted: 'Closed Won',
   Won: 'Closed Won',
   Booked: 'Closed Won',
-  Closed: 'Lost',
+  Closed: 'Closed Lost',
   Junk: 'Invalid Number',
 };
 
@@ -50,7 +50,7 @@ const run = async () => {
   for (const old of usedStages) {
     if (newNames.has(old)) continue;
     const oldCategory = settings.stages.find((s) => s.name === old)?.category;
-    const to = STAGE_MAP[old] || (oldCategory === 'won' ? 'Closed Won' : oldCategory === 'lost' ? 'Lost' : 'Follow Up');
+    const to = STAGE_MAP[old] || (oldCategory === 'won' ? 'Closed Won' : oldCategory === 'lost' ? 'Closed Lost' : 'Follow Up');
     const count = await Lead.countDocuments({ leadStatus: old });
     console.log(`Stage "${old}" → "${to}" (${count} leads)`);
     if (!DRY) await Lead.updateMany({ leadStatus: old }, { $set: { leadStatus: to } });
