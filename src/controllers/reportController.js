@@ -48,7 +48,7 @@ export const getOverview = asyncHandler(async (req, res) => {
   const [
     totalLeads, newToday, wonInRange, lostInRange, untouched, pipelineValue, wonValue,
     byStage, bySource, trend, wonTrend, callStatsToday, callStatsRange, callOutcomes,
-    tasksToday, tasksOverdue, lostReasons, allTimeLeads, followUpsMissed,
+    tasksToday, tasksOverdue, lostReasons, allTimeLeads, followUpsMissed, tasksPending,
   ] = await Promise.all([
     Lead.countDocuments(inRange),
     Lead.countDocuments({ ...leadScope, createdAt: { $gte: s, $lte: e } }),
@@ -94,6 +94,7 @@ export const getOverview = asyncHandler(async (req, res) => {
     ]),
     Lead.countDocuments(leadScope),
     Lead.countDocuments({ ...leadScope, leadStatus: { $in: openStages }, nextFollowUpAt: { $lt: new Date() } }),
+    Task.countDocuments({ ...taskScope, status: 'Pending' }),
   ]);
 
   // Fill every day of the range so the trend chart has no gaps.
@@ -124,7 +125,7 @@ export const getOverview = asyncHandler(async (req, res) => {
       pipelineValue: manager ? pipelineValue[0]?.v || 0 : 0, wonValue: manager ? wonValue[0]?.v || 0 : 0,
       callsToday: cToday.total, connectedToday: cToday.connected, talkTimeToday: cToday.duration,
       callsInRange: cRange.total, connectedInRange: cRange.connected, talkTimeInRange: cRange.duration,
-      tasksToday, tasksOverdue,
+      tasksToday, tasksOverdue, tasksPending,
       dailyCallTarget: userId ? (await User.findById(userId).select('dailyCallTarget'))?.dailyCallTarget || 0 : 0,
     },
     stages,
