@@ -11,7 +11,7 @@ import { applyAutoAssign } from '../services/assignmentService.js';
 import { logActivity } from '../services/activityService.js';
 import { leadScope, findAccessibleLead, actorName, assertCanChangeStage, wonStageNames, applyPaymentMode, applySurgeryDate, isGatedClose, stagesBeforeInterested } from '../services/leadAccess.js';
 import { dropAgentHidden } from '../middlewares/agentRedact.js';
-import { notifyUser } from '../services/liveNotify.js';
+import { notifyUser, notifyAdmins } from '../services/liveNotify.js';
 import { normalisePhone } from '../utils/phone.js';
 import { isManagerOrAdmin } from '../middlewares/auth.js';
 import { sendSuccess } from '../utils/responseFormatter.js';
@@ -510,6 +510,7 @@ export const importLeadsFromCSV = asyncHandler(async (req, res) => {
       const lead = new Lead(doc);
       lead.createdByUser = req.user._id;
       lead.$locals.actorId = req.user._id;
+      lead.$locals.quietCreate = true; // one summary alert for the whole file, below
       if (!isManagerOrAdmin(req.user)) {
         lead.assignedUser = req.user._id;
         lead.assignedTo = actorName(req.user);
@@ -524,6 +525,9 @@ export const importLeadsFromCSV = asyncHandler(async (req, res) => {
     }
   }
 
+  if (inserted) {
+    notifyAdmins('lead_created', { count: inserted, name: `${inserted} leads`, source: 'CSV import', createdBy: actorName(req.user) }, [req.user._id]);
+  }
   return sendSuccess(res, 'CSV import complete', { total: rows.length, inserted, skipped, failed, errors: errors.slice(0, 5) });
 });
 

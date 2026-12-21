@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { notifyUser } from '../services/liveNotify.js';
+import { notifyUser, notifyAdmins } from '../services/liveNotify.js';
 import { normalisePhone } from '../utils/phone.js';
 import Counter from './Counter.js';
 
@@ -118,6 +118,11 @@ LeadSchema.pre('validate', function () {
   if (this.isModified('alternatePhone') && this.alternatePhone) this.alternatePhone = normalisePhone(this.alternatePhone);
 });
 
+// Remember that this save created the lead, for the admin alert below.
+LeadSchema.pre('save', function () {
+  if (this.isNew) this.$locals.created = true;
+});
+
 // Record when / by whom a lead got its owner. Callers may set
 // lead.$locals.assignedBy (display name) and lead.$locals.actorId (who made the change).
 LeadSchema.pre('save', function () {
@@ -137,6 +142,18 @@ LeadSchema.post('save', function (doc) {
     _id: String(doc._id), name: doc.name, leadCode: doc.leadCode, source: doc.source,
     diseaseName: doc.diseaseName, service: doc.service, assignedBy: doc.assignedBy, assignedAt: doc.assignedAt,
   });
+});
+
+// Every new lead (Add lead form, Meta, website) alerts all admins live. Skipped for the person who
+// added it and for the owner, who already gets "lead_assigned". CSV import sends one summary instead.
+LeadSchema.post('save', function (doc) {
+  if (!doc.$locals.created) return;
+  doc.$locals.created = false;
+  if (doc.$locals.quietCreate) return;
+  notifyAdmins('lead_created', {
+    _id: String(doc._id), name: doc.name, leadCode: doc.leadCode, source: doc.source,
+    diseaseName: doc.diseaseName, service: doc.service, assignedTo: doc.assignedTo || '', createdAt: doc.createdAt,
+  }, [doc.createdByUser, doc.assignedUser]);
 });
 
 const Lead = mongoose.model('Lead', LeadSchema);

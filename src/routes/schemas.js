@@ -52,7 +52,7 @@ export const createLeadSchema = z.object({
     ...leadFields,
     // New leads from the "Add lead" form only (Meta / website / CSV leads come in through other routes; edits are not checked)
     phone: tenDigitPhone,
-    hospitalName: z.string().trim().min(1, 'Hospital name is required'),
+    hospitalName: z.string({ error: 'Hospital name is required' }).trim().min(1, 'Hospital name is required'),
     assignedUser: objectId.nullable().optional(),
   }).passthrough(),
 });

@@ -198,12 +198,16 @@ export const getNotifications = asyncHandler(async (req, res) => {
     Task.countDocuments({ assignedUser: req.user._id, status: 'Pending', dueAt: { $lt: now } }),
     Task.find({ assignedUser: req.user._id, status: 'Pending', dueAt: { $gte: now, $lte: soon } }).sort({ dueAt: 1 }).limit(10).populate('lead', 'name phone').lean(),
     Task.countDocuments({ assignedUser: req.user._id, status: 'Pending', dueAt: { $gte: now, $lte: e } }),
-    // Leads given to me in the last day (by someone else or auto-assign), newest assignment first.
-    Lead.find({
+    // Agents: leads given to them in the last day (by someone else or auto-assign).
+    // Admins: also every new lead that came in (Meta, website, import, another user), whoever owns it.
+    Lead.find(isManagerOrAdmin(req.user) ? {
+      createdByUser: { $ne: req.user._id },
+      $or: [{ createdAt: { $gte: since } }, { assignedUser: req.user._id, assignedAt: { $gte: since } }],
+    } : {
       assignedUser: req.user._id,
       createdByUser: { $ne: req.user._id },
       $or: [{ assignedAt: { $gte: since } }, { assignedAt: null, createdAt: { $gte: since } }],
-    }).sort({ assignedAt: -1, createdAt: -1 }).limit(15).select('name phone source createdAt assignedAt assignedBy leadCode diseaseName').lean(),
+    }).sort({ createdAt: -1 }).limit(20).select('name phone source createdAt assignedAt assignedBy assignedUser assignedTo leadCode diseaseName').lean(),
   ]);
 
   return sendSuccess(res, 'Notifications retrieved', {
@@ -222,7 +226,7 @@ export const streamNotifications = (req, res) => {
   });
   res.flushHeaders();
   res.write('event: ready\ndata: {}\n\n');
-  const remove = addClient(req.user._id, res);
+  const remove = addClient(req.user._id, res, req.user.role);
   const ping = setInterval(() => res.write(': ping\n\n'), 25000); // keeps proxies from closing an idle stream
   req.on('close', () => { clearInterval(ping); remove(); });
 };
