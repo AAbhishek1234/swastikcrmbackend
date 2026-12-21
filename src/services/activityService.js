@@ -2,6 +2,7 @@ import Activity from '../models/Activity.js';
 import Lead from '../models/Lead.js';
 import logger from '../config/logger.js';
 import { actorName } from './leadAccess.js';
+import { notifyUser, notifyAdmins } from './liveNotify.js';
 
 const CONTACT_TYPES = new Set(['call', 'whatsapp', 'email', 'sms', 'meeting', 'site_visit']);
 
@@ -25,11 +26,28 @@ export const logActivity = async ({ lead, user, type, ...rest }) => {
     }
     if (type === 'call') update.$inc = { callCount: 1 };
     await Lead.updateOne({ _id: leadId }, update);
+    if (type === 'enquiry') await announceEnquiry(leadId, user, rest.message);
     return activity;
   } catch (err) {
     logger.error(`activityService: failed to log ${type} activity: ${err.message}`);
     return null;
   }
+};
+
+/**
+ * A known patient enquired again (website, Meta or the Add lead form): alert the lead's owner and every admin,
+ * except whoever typed it in.
+ */
+const announceEnquiry = async (leadId, user, message) => {
+  const lead = await Lead.findById(leadId).select('name leadCode enquiryCount assignedUser assignedTo').lean();
+  if (!lead) return;
+  const data = {
+    _id: lead._id, name: lead.name, leadCode: lead.leadCode, enquiryCount: lead.enquiryCount || 2,
+    message: String(message || '').slice(0, 300), assignedTo: lead.assignedTo || '', createdAt: new Date(),
+  };
+  const actor = user?._id ? String(user._id) : '';
+  if (lead.assignedUser && String(lead.assignedUser) !== actor) notifyUser(lead.assignedUser, 'lead_enquiry', data);
+  notifyAdmins('lead_enquiry', data, [actor, lead.assignedUser]);
 };
 
 /** Fills {{placeholders}} in a template body with lead / user values. */

@@ -193,7 +193,7 @@ export const getNotifications = asyncHandler(async (req, res) => {
   const { e } = todayRange();
   const since = req.query.since ? new Date(req.query.since) : new Date(now.getTime() - 24 * 3600000);
 
-  const [overdue, overdueCount, dueSoon, dueToday, newLeads] = await Promise.all([
+  const [overdue, overdueCount, dueSoon, dueToday, newLeads, enquiryRows] = await Promise.all([
     Task.find({ assignedUser: req.user._id, status: 'Pending', dueAt: { $lt: now } }).sort({ dueAt: 1 }).limit(10).populate('lead', 'name phone').lean(),
     Task.countDocuments({ assignedUser: req.user._id, status: 'Pending', dueAt: { $lt: now } }),
     Task.find({ assignedUser: req.user._id, status: 'Pending', dueAt: { $gte: now, $lte: soon } }).sort({ dueAt: 1 }).limit(10).populate('lead', 'name phone').lean(),
@@ -208,11 +208,21 @@ export const getNotifications = asyncHandler(async (req, res) => {
       createdByUser: { $ne: req.user._id },
       $or: [{ assignedAt: { $gte: since } }, { assignedAt: null, createdAt: { $gte: since } }],
     }).sort({ createdAt: -1 }).limit(20).select('name phone source createdAt assignedAt assignedBy assignedUser assignedTo leadCode diseaseName').lean(),
+    // Repeat enquiries from known patients: admins see all, agents only on their own leads.
+    Activity.find({ type: 'enquiry', createdAt: { $gte: since }, user: { $ne: req.user._id } })
+      .sort({ createdAt: -1 }).limit(60).select('lead message createdAt')
+      .populate('lead', 'name leadCode assignedUser assignedTo enquiryCount').lean(),
   ]);
+  const admin = isManagerOrAdmin(req.user);
+  const seenLead = new Set(); // one row per lead: its latest enquiry, with the lead's running ×N count
+  const enquiries = enquiryRows
+    .filter((a) => a.lead && (admin || String(a.lead.assignedUser || '') === String(req.user._id)))
+    .filter((a) => !seenLead.has(String(a.lead._id)) && seenLead.add(String(a.lead._id)))
+    .slice(0, 20);
 
   return sendSuccess(res, 'Notifications retrieved', {
-    overdue, dueSoon, newLeads,
-    counts: { overdue: overdueCount, dueSoon: dueSoon.length, dueToday, newLeads: newLeads.length },
+    overdue, dueSoon, newLeads, enquiries,
+    counts: { overdue: overdueCount, dueSoon: dueSoon.length, dueToday, newLeads: newLeads.length, enquiries: enquiries.length },
   });
 });
 
