@@ -1,7 +1,6 @@
 import express from 'express';
 import validate from '../middlewares/validate.js';
 import { protect, requireRole } from '../middlewares/auth.js';
-import { uploadLeadFiles } from '../middlewares/upload.js';
 import * as L from '../controllers/leadController.js';
 import * as A from '../controllers/activityController.js';
 import * as F from '../controllers/fileController.js';
@@ -46,7 +45,9 @@ router.post('/:id/activities', validate(S.genericActivitySchema), A.logGenericAc
 
 // Files
 router.get('/:id/files', validate(idOnly), F.listFiles);
-router.post('/:id/files', uploadLeadFiles, F.uploadFiles);
+// Files go from the browser straight to Cloudinary: get a signature, upload, then record the files here
+router.post('/:id/files/sign', validate(idOnly), F.signUpload);
+router.post('/:id/files/cloud', validate(idOnly), F.registerCloudFiles);
 router.get('/:id/files/:fileId', validate(fileParams), F.downloadFile);
 router.delete('/:id/files/:fileId', requireRole('admin'), validate(fileParams), F.deleteFile);
 

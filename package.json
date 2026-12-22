@@ -13,6 +13,7 @@
     "subscribe:app": "node scripts/subscribeAppWebhook.js",
     "db:seed": "node scripts/seedAdmin.js",
     "migrate:v2": "node scripts/migrateToV2.js",
+    "migrate:files": "node scripts/migrateFilesToCloudinary.js",
     "preset:eyecare": "node scripts/applyEyeCarePreset.js",
     "migrate:journey": "node scripts/migrateJourneyStages.js",
     "phones:normalise": "node scripts/normalisePhones.js"
@@ -28,6 +29,7 @@
   "license": "ISC",
   "dependencies": {
     "bcryptjs": "^2.4.3",
+    "cloudinary": "^2.12.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
@@ -35,7 +37,6 @@
     "express-rate-limit": "^8.7.6",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^9.13.4",
-    "multer": "^2.5.0",
     "nodemailer": "^10.6.7",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
