@@ -4,6 +4,7 @@ import logger from '../config/logger.js';
 import { sendSuccess } from '../utils/responseFormatter.js';
 import { BadRequestError, ValidationError, UnauthorizedError } from '../utils/errorHandler.js';
 import { isAllowedNetwork, officeNetworkError, clientIp } from '../services/officeNetwork.js';
+import { isAllowedDevice, laptopOnlyError } from '../services/deviceGate.js';
 
 // Helper to sign JWT token
 const signToken = (id) => {
@@ -42,6 +43,10 @@ export const login = async (req, res, next) => {
     if (!(await isAllowedNetwork(user, req))) {
       logger.warn(`authController: "${username}" tried to sign in from outside the office network (${clientIp(req)})`);
       throw officeNetworkError();
+    }
+    if (!isAllowedDevice(user, req)) {
+      logger.warn(`authController: agent "${username}" tried to sign in from a phone or tablet`);
+      throw laptopOnlyError();
     }
     user.lastLoginAt = new Date();
     await user.save();
