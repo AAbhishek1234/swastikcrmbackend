@@ -51,6 +51,7 @@ const LeadSchema = new mongoose.Schema({
   appointmentType: { type: String, trim: true, default: '' },
   appointmentAt: { type: Date, default: null },
   surgeryAt: { type: Date, default: null },
+  surgeryCost: { type: Number, min: 0, default: null }, // asked when the lead moves to "IPD Done"
   paymentMode: { type: String, trim: true, default: '' },
   insuranceProvider: { type: String, trim: true, default: '' },
   hospitalName: { type: String, trim: true, default: '' },

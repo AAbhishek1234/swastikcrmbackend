@@ -70,6 +70,27 @@ export const applyPaymentMode = async (lead, fromStatus, toStatus, paymentMode) 
 // Moving a lead into "OPD Schedule" asks for the date of surgery; required if the lead has none yet.
 // Sets lead.surgeryAt and returns a short note for the history (" · Surgery: 22 Dec 2026"), or ''.
 export const SURGERY_DATE_STAGE = 'OPD Schedule';
+
+// Moving a lead into "IPD Done" asks for the surgery cost; required if the lead has none yet.
+// The cost also becomes the lead's value, so the pipeline and reports show the real amount.
+export const SURGERY_COST_STAGE = 'IPD Done';
+export const applySurgeryCost = (lead, fromStatus, toStatus, surgeryCost) => {
+  if (toStatus !== SURGERY_COST_STAGE || fromStatus === toStatus) return '';
+  if (surgeryCost !== undefined && surgeryCost !== null && surgeryCost !== '') {
+    const n = Number(surgeryCost);
+    if (!Number.isFinite(n) || n < 0) throw new BadRequestError('Invalid surgery cost');
+    const changed = lead.surgeryCost !== n;
+    lead.surgeryCost = n;
+    lead.dealValue = n;
+    return changed ? ` · Surgery cost: ₹${n.toLocaleString('en-IN')}` : '';
+  }
+  if (lead.surgeryCost === null || lead.surgeryCost === undefined) {
+    const err = new BadRequestError(`Enter the surgery cost to move this lead to "${SURGERY_COST_STAGE}"`);
+    err.details = { code: 'SURGERY_COST_REQUIRED' };
+    throw err;
+  }
+  return '';
+};
 export const applySurgeryDate = (lead, fromStatus, toStatus, surgeryAt) => {
   if (toStatus !== SURGERY_DATE_STAGE || fromStatus === toStatus) return '';
   if (surgeryAt) {

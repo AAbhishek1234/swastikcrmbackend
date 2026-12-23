@@ -40,6 +40,7 @@ const leadFields = {
   appointmentType: optStr,
   appointmentAt: optDate,
   surgeryAt: optDate,
+  surgeryCost: z.coerce.number().min(0).nullable().optional(),
   paymentMode: optStr,
   insuranceProvider: optStr,
   hospitalName: optStr,
@@ -64,7 +65,7 @@ export const updateLeadSchema = z.object({
 
 export const statusSchema = z.object({
   params: idParams,
-  body: z.object({ status: z.string().min(1), comment: z.string().optional(), lostReason: z.string().optional(), paymentMode: z.string().trim().optional(), surgeryAt: optDate, changedBy: z.string().optional() }),
+  body: z.object({ status: z.string().min(1), comment: z.string().optional(), lostReason: z.string().optional(), paymentMode: z.string().trim().optional(), surgeryAt: optDate, surgeryCost: z.coerce.number().min(0).optional(), changedBy: z.string().optional() }),
 });
 
 export const noteSchema = z.object({ params: idParams, body: z.object({ message: z.string().min(1, 'Message content is required'), author: z.string().optional(), fileIds: z.array(objectId).max(10).optional() }) });
@@ -97,6 +98,7 @@ export const callLogSchema = z.object({
     newStatus: z.string().optional(),
     paymentMode: z.string().trim().optional(),
     surgeryAt: optDate,
+    surgeryCost: z.coerce.number().min(0).optional(),
     activityId: objectId.optional(),
     fileIds: z.array(objectId).max(10).optional(),
     completeTask: z.boolean().optional(),

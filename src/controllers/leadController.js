@@ -9,7 +9,7 @@ import { categoryForService } from '../config/eyeCare.js';
 import metaService from '../services/metaService.js';
 import { applyAutoAssign } from '../services/assignmentService.js';
 import { logActivity } from '../services/activityService.js';
-import { leadScope, findAccessibleLead, actorName, assertCanChangeStage, wonStageNames, applyPaymentMode, applySurgeryDate, isGatedClose, stagesBeforeInterested } from '../services/leadAccess.js';
+import { leadScope, findAccessibleLead, actorName, assertCanChangeStage, wonStageNames, applyPaymentMode, applySurgeryDate, applySurgeryCost, isGatedClose, stagesBeforeInterested } from '../services/leadAccess.js';
 import { dropAgentHidden } from '../middlewares/agentRedact.js';
 import { notifyUser, notifyAdmins } from '../services/liveNotify.js';
 import { normalisePhone } from '../utils/phone.js';
@@ -102,7 +102,7 @@ export const buildLeadFilter = (query, user) => {
 };
 
 const EYE_CARE_FIELDS = [
-  'age', 'gender', 'service', 'diseaseCategory', 'diseaseName', 'appointmentType', 'appointmentAt', 'surgeryAt',
+  'age', 'gender', 'service', 'diseaseCategory', 'diseaseName', 'appointmentType', 'appointmentAt', 'surgeryAt', 'surgeryCost',
   'paymentMode', 'insuranceProvider', 'hospitalName', 'doctorName', 'referralAgent',
 ];
 const pickEyeCare = (body) => {
@@ -434,14 +434,15 @@ export const deleteLead = asyncHandler(async (req, res) => {
 });
 
 export const updateLeadStatus = asyncHandler(async (req, res) => {
-  const { status, comment, lostReason, paymentMode, surgeryAt } = req.body;
+  const { status, comment, lostReason, paymentMode, surgeryAt, surgeryCost } = req.body;
   const lead = await findAccessibleLead(req.user, req.params.id);
   const previous = lead.leadStatus;
   await assertCanChangeStage(req.user, previous, status);
   const stage = await applyStageSideEffects(lead, status, req.user);
 
   const paymentNote = await applyPaymentMode(lead, previous, status, paymentMode)
-    + applySurgeryDate(lead, previous, status, surgeryAt);
+    + applySurgeryDate(lead, previous, status, surgeryAt)
+    + applySurgeryCost(lead, previous, status, surgeryCost);
 
   if (stage.category === 'lost' && lostReason) lead.lostReason = lostReason;
   lead.history.push({
@@ -660,7 +661,7 @@ export const exportLeads = asyncHandler(async (req, res) => {
     'Lead ID', 'Name', 'Age', 'Gender', 'Phone', 'Alternate Phone', 'Email', 'City', 'State', 'Address',
     'Service', 'Disease Category', 'Name of Disease', 'Type of Appointment', 'Date of Appointment', 'Date of Surgery',
     'Mode of Payment', 'Insurance Provider', 'Hospital', 'Doctor', 'Referral Agent',
-    'Lead Source', 'Campaign', 'Ad', 'Form', 'Lead Stage', 'Priority', 'Tags', 'Estimated Value', 'Assigned To',
+    'Lead Source', 'Campaign', 'Ad', 'Form', 'Lead Stage', 'Priority', 'Tags', 'Estimated Value', 'Surgery Cost', 'Assigned To',
     'Next Follow Up', 'Last Contacted', 'Calls', 'Lost Reason', 'Won Date', 'Created At', ...customKeys,
   ];
   const lines = [headers.map(csvCell).join(',')];
@@ -669,7 +670,7 @@ export const exportLeads = asyncHandler(async (req, res) => {
       l.leadCode, l.name, l.age, l.gender, l.phone, l.alternatePhone, l.email, l.city, l.state, l.address,
       l.service, l.diseaseCategory, l.diseaseName, l.appointmentType, l.appointmentAt, l.surgeryAt,
       l.paymentMode, l.insuranceProvider, l.hospitalName, l.doctorName, l.referralAgent,
-      l.source, l.campaignName, l.adName, l.formName, l.leadStatus, l.priority, (l.tags || []).join('; '), l.dealValue, l.assignedTo,
+      l.source, l.campaignName, l.adName, l.formName, l.leadStatus, l.priority, (l.tags || []).join('; '), l.dealValue, l.surgeryCost, l.assignedTo,
       l.nextFollowUpAt, l.lastContactedAt, l.callCount, l.lostReason, l.wonAt, l.createdAt, ...customKeys.map((k) => l.customFields?.[k]),
     ].map(csvCell).join(','));
   }
@@ -698,7 +699,7 @@ export const getPipeline = asyncHandler(async (req, res) => {
     const [count, value, leads] = await Promise.all([
       Lead.countDocuments(f),
       Lead.aggregate([{ $match: f }, { $group: { _id: null, total: { $sum: '$dealValue' } } }]),
-      Lead.find(f).select('leadCode name phone city source priority dealValue paymentMode assignedTo nextFollowUpAt tags createdAt leadStatus age diseaseCategory diseaseName appointmentAt surgeryAt hospitalName')
+      Lead.find(f).select('leadCode name phone city source priority dealValue paymentMode assignedTo nextFollowUpAt tags createdAt leadStatus age diseaseCategory diseaseName appointmentAt surgeryAt surgeryCost hospitalName')
         .sort({ updatedAt: -1 }).limit(perStage).lean(),
     ]);
     // Stage money totals are for managers and admins only

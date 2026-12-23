@@ -7,7 +7,7 @@ import logger from '../config/logger.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { sendSuccess } from '../utils/responseFormatter.js';
 import { BadRequestError, ForbiddenError } from '../utils/errorHandler.js';
-import { findAccessibleLead, leadScope, actorName, assertCanChangeStage, wonStageNames, applyPaymentMode, applySurgeryDate } from '../services/leadAccess.js';
+import { findAccessibleLead, leadScope, actorName, assertCanChangeStage, wonStageNames, applyPaymentMode, applySurgeryDate, applySurgeryCost } from '../services/leadAccess.js';
 import { logActivity, renderTemplate } from '../services/activityService.js';
 import { clickToCall, getTelephonyStatus } from '../services/telephonyService.js';
 import { sendEmail, emailEnabled, sendWhatsAppText, whatsappApiEnabled, waLink } from '../services/messagingService.js';
@@ -78,6 +78,7 @@ export const logCall = asyncHandler(async (req, res) => {
   // Checked before the call is logged, so a missing payment mode saves nothing
   const paymentNote = moving
     ? await applyPaymentMode(lead, lead.leadStatus, newStatus, req.body.paymentMode) + applySurgeryDate(lead, lead.leadStatus, newStatus, req.body.surgeryAt)
+      + applySurgeryCost(lead, lead.leadStatus, newStatus, req.body.surgeryCost)
     : '';
 
   let activity;
